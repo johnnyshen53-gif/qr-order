@@ -8,6 +8,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0}
+[hidden]{display:none!important}
 body{font-family:"Karla","Noto Sans TC",system-ui,sans-serif;font-size:16px;line-height:1.5;
   background:var(--bg);color:var(--fg);-webkit-tap-highlight-color:transparent}
 h1,h2,h3{margin:0;line-height:1.25}

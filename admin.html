@@ -34,6 +34,32 @@
   .login{max-width:380px;margin:12vh auto;padding:24px}
   .empty{padding:20px;text-align:center}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  /* 銷售統計 */
+  .st-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  @media (max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  .kpi{padding:14px 16px}
+  .kpi .k{font-size:14px;color:var(--muted-fg)}
+  .kpi .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0}
+  .kpi .d{font-size:13px}
+  .chart-card{padding:16px;margin-bottom:16px}
+  .chart-card h2{font-size:17px;margin-bottom:8px}
+  .chart{position:relative;min-height:220px}
+  .chart svg{display:block;width:100%;height:220px}
+  .chart .gl{stroke:#F1E4E4;stroke-width:1}
+  .chart .ax{fill:var(--muted-fg);font-size:12px}
+  .chart .bar{fill:var(--primary);transition:fill .15s}
+  .chart .bar.on{fill:#991B1B}
+  .chart .hit{fill:transparent;cursor:pointer}
+  .tip{position:absolute;pointer-events:none;background:var(--fg);color:#fff;font-size:13px;padding:6px 10px;border-radius:8px;white-space:nowrap;transform:translate(-50%,-110%);opacity:0;transition:opacity .1s;z-index:5}
+  .tip.show{opacity:1}
+  .rank{width:100%;border-collapse:collapse;font-size:15px}
+  .rank th,.rank td{white-space:nowrap;padding:8px 6px;border-bottom:1px solid var(--muted);text-align:left}
+  .rank th{font-size:13px;color:var(--muted-fg);font-weight:600}
+  .rank td.n{text-align:right;font-variant-numeric:tabular-nums}
+  .share{display:flex;align-items:center;gap:8px;min-width:120px}
+  .share i{display:block;height:8px;border-radius:0 4px 4px 0;background:var(--primary)}
+  details summary{cursor:pointer;color:var(--muted-fg);font-size:14px;margin-top:8px;min-height:32px}
   @media print{
     body{background:#fff} .no-print{display:none!important}
     .qr-card{box-shadow:none;border:1px dashed #999;break-inside:avoid}
@@ -66,6 +92,7 @@
   </div>
   <div class="tabs no-print" role="tablist">
     <button class="tab" role="tab" data-tab="orders" aria-selected="true">接單<span class="badge" id="newBadge">0</span></button>
+    <button class="tab" role="tab" data-tab="stats" aria-selected="false">銷售統計</button>
     <button class="tab" role="tab" data-tab="menu" aria-selected="false">菜單管理</button>
     <button class="tab" role="tab" data-tab="tables" aria-selected="false">桌位與 QR code</button>
   </div>
@@ -76,6 +103,46 @@
       <div class="col"><h2>新訂單 <span id="cNew" class="muted"></span></h2><div id="colNew"></div></div>
       <div class="col"><h2>製作中 <span id="cPrep" class="muted"></span></h2><div id="colPrep"></div></div>
       <div class="col"><h2>今日已上菜 <span id="cDone" class="muted"></span></h2><div id="colDone"></div></div>
+    </div>
+  </section>
+
+  <!-- 銷售統計 -->
+  <section id="tab-stats" hidden>
+    <div class="card no-print st-filters" style="padding:12px 16px;margin-bottom:16px">
+      <div class="field" style="margin:0">
+        <label for="stRange">期間</label>
+        <select class="input" id="stRange">
+          <option value="today">今天</option><option value="yesterday">昨天</option>
+          <option value="7d" selected>近 7 天</option><option value="30d">近 30 天</option>
+          <option value="month">本月</option><option value="custom">自訂…</option>
+        </select>
+      </div>
+      <div class="field" id="stCustom" style="margin:0" hidden>
+        <label for="stFrom">起訖日期</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input class="input" type="date" id="stFrom" aria-label="開始日期"> ～
+          <input class="input" type="date" id="stTo" aria-label="結束日期">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-self:flex-end;margin-left:auto">
+        <button class="btn btn-ghost" id="stReload">重新整理</button>
+        <button class="btn btn-ghost" id="stCsv">匯出 CSV</button>
+      </div>
+    </div>
+    <p class="muted" id="stNote" style="margin:-6px 0 12px;font-size:14px"></p>
+    <div class="kpis" id="stKpi"></div>
+    <div class="card chart-card" id="stDailyCard">
+      <h2>每日營業額</h2>
+      <div class="chart" id="stDaily"></div>
+      <details><summary>顯示數據表</summary><div id="stDailyTable"></div></details>
+    </div>
+    <div class="card chart-card">
+      <h2>各時段訂單數</h2>
+      <div class="chart" id="stHour"></div>
+    </div>
+    <div class="card chart-card">
+      <h2>品項銷售排行</h2>
+      <div id="stItems" style="overflow-x:auto"></div>
     </div>
   </section>
 
@@ -188,8 +255,191 @@ $('logoutBtn').onclick = async () => { await db.auth.signOut(); location.reload(
 document.querySelector('.tabs').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === b));
-  ['orders','menu','tables'].forEach(n => $('tab-' + n).hidden = n !== b.dataset.tab);
+  ['orders','stats','menu','tables'].forEach(n => $('tab-' + n).hidden = n !== b.dataset.tab);
+  if (b.dataset.tab === 'stats') loadStats();
 });
+
+// ---------- 銷售統計 ----------
+/* 邏輯：
+   1. 依選擇的期間算出「開始～結束」時間
+   2. 抓這段期間內「未取消」的訂單（含明細），再抓「上一個等長期間」的訂單做比較
+   3. 在瀏覽器裡加總：營業額、訂單數、客單價、份數、每日、每小時、各品項
+   4. 用 SVG 自己畫長條圖（不需要額外套件） */
+const DAY = 864e5;
+const sod = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let stData = null;
+
+$('stRange').onchange = () => {
+  const custom = $('stRange').value === 'custom';
+  $('stCustom').hidden = !custom;
+  if (custom && !$('stFrom').value) { $('stTo').value = ymd(new Date()); $('stFrom').value = ymd(new Date(Date.now() - 6 * DAY)); }
+  loadStats();
+};
+$('stFrom').onchange = $('stTo').onchange = loadStats;
+$('stReload').onclick = loadStats;
+
+function statRange(){
+  const t = sod(new Date()), tomorrow = new Date(+t + DAY);
+  switch ($('stRange').value) {
+    case 'today':     return [t, tomorrow];
+    case 'yesterday': return [new Date(+t - DAY), t];
+    case '7d':        return [new Date(+t - 6 * DAY), tomorrow];
+    case '30d':       return [new Date(+t - 29 * DAY), tomorrow];
+    case 'month':     return [new Date(t.getFullYear(), t.getMonth(), 1), tomorrow];
+    default: return [new Date($('stFrom').value + 'T00:00'), new Date(+new Date($('stTo').value + 'T00:00') + DAY)];
+  }
+}
+// Supabase 一次最多回傳 1000 筆，所以分頁抓到完為止
+async function fetchAll(build){
+  let all = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await build().range(i, i + 999);
+    if (error) throw error;
+    all = all.concat(data);
+    if (data.length < 1000) return all;
+  }
+}
+async function loadStats(){
+  const [from, to] = statRange();
+  if (!(from < to)) return toast('日期區間不正確');
+  const prevFrom = new Date(+from - (to - from));
+  const q = (a, b, sel) => () => db.from('orders').select(sel).neq('status', 'cancelled')
+    .gte('created_at', a.toISOString()).lt('created_at', b.toISOString()).order('id');
+  $('stNote').textContent = '讀取中…';
+  try {
+    const [cur, prev] = await Promise.all([
+      fetchAll(q(from, to, 'id,total,created_at,order_items(name,qty,price)')),
+      fetchAll(q(prevFrom, from, 'total'))
+    ]);
+    stData = { cur, prev, from, to };
+    renderStats();
+  } catch (e) { $('stNote').textContent = ''; toast('讀取統計失敗'); }
+}
+
+function renderStats(){
+  const { cur, prev, from, to } = stData;
+  const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
+  const rev = sum(cur, o => o.total), cnt = cur.length;
+  const qty = sum(cur, o => sum(o.order_items, i => i.qty));
+  const pRev = sum(prev, o => o.total), pCnt = prev.length;
+  const days = Math.round((to - from) / DAY);
+  $('stNote').textContent = `${ymd(from)} ～ ${ymd(new Date(+to - DAY))}（共 ${days} 天，不含已取消訂單）`;
+
+  // KPI 卡片：和上一個等長期間比較
+  const delta = (c, p) => {
+    if (!p) return '<span class="muted">上一期無資料</span>';
+    const r = (c - p) / p * 100;
+    return `${r >= 0 ? '▲' : '▼'} ${Math.abs(r).toFixed(0)}% <span class="muted">vs 上一期</span>`;
+  };
+  const kpi = (k, v, d) => `<div class="card kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+  $('stKpi').innerHTML =
+    kpi('營業額', money(rev), delta(rev, pRev)) +
+    kpi('訂單數', cnt.toLocaleString('zh-TW'), delta(cnt, pCnt)) +
+    kpi('客單價', money(cnt ? Math.round(rev / cnt) : 0), delta(cnt ? rev / cnt : 0, pCnt ? pRev / pCnt : 0)) +
+    kpi('售出份數', qty.toLocaleString('zh-TW'), '<span class="muted">所有品項加總</span>');
+
+  // 每日營業額（只選一天時隱藏）
+  const daily = [];
+  for (let d = new Date(from); d < to; d = new Date(+d + DAY)) daily.push({ key: ymd(d), label: `${d.getMonth() + 1}/${d.getDate()}`, value: 0, n: 0 });
+  cur.forEach(o => { const r = daily.find(x => x.key === ymd(new Date(o.created_at))); if (r) { r.value += o.total; r.n++; } });
+  daily.forEach(r => r.tip = `${r.key}　${money(r.value)}・${r.n} 單`);
+  $('stDailyCard').hidden = days < 2;
+  stData.daily = daily;
+  $('stDailyTable').innerHTML = `<table class="rank"><tr><th>日期</th><th class="n">訂單數</th><th class="n">營業額</th></tr>${
+    daily.map(r => `<tr><td>${r.key}</td><td class="n">${r.n}</td><td class="n">${money(r.value)}</td></tr>`).join('')}</table>`;
+
+  // 各時段：只顯示有訂單的時段範圍（前後各多 1 小時）
+  const hours = Array.from({ length: 24 }, (_, h) => ({ label: h + '時', value: 0, rev: 0 }));
+  cur.forEach(o => { const h = new Date(o.created_at).getHours(); hours[h].value++; hours[h].rev += o.total; });
+  const used = hours.map((h, i) => h.value ? i : -1).filter(i => i >= 0);
+  const h0 = used.length ? Math.max(0, used[0] - 1) : 10, h1 = used.length ? Math.min(23, used[used.length - 1] + 1) : 20;
+  stData.hours = hours.slice(h0, h1 + 1).map((h, i) => ({ ...h, tip: `${h0 + i}:00～${h0 + i}:59　${h.value} 單・${money(h.rev)}` }));
+
+  // 品項排行（依金額）
+  const map = {};
+  cur.forEach(o => o.order_items.forEach(i => {
+    const r = map[i.name] ||= { name: i.name, qty: 0, amt: 0 };
+    r.qty += i.qty; r.amt += i.qty * i.price;
+  }));
+  const items = Object.values(map).sort((a, b) => b.amt - a.amt);
+  const itemTotal = sum(items, i => i.amt) || 1, top = items[0]?.amt || 1;
+  stData.items = items;
+  $('stItems').innerHTML = items.length ? `<table class="rank">
+    <tr><th>#</th><th>品項</th><th class="n">份數</th><th class="n">金額</th><th>佔營業額</th></tr>
+    ${items.map((i, k) => `<tr><td>${k + 1}</td><td>${esc(i.name)}</td><td class="n">${i.qty}</td><td class="n">${money(i.amt)}</td>
+      <td><div class="share"><i style="width:${Math.max(2, i.amt / top * 100)}px"></i><span class="muted">${(i.amt / itemTotal * 100).toFixed(1)}%</span></div></td></tr>`).join('')}
+  </table>` : '<p class="empty muted">這段期間沒有銷售資料</p>';
+
+  drawCharts();
+}
+
+function drawCharts(){
+  if (!stData || $('tab-stats').hidden) return;
+  if (!$('stDailyCard').hidden) barChart($('stDaily'), stData.daily, money);
+  barChart($('stHour'), stData.hours, n => n + ' 單', true);
+}
+let rsz; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(drawCharts, 150); });
+
+/* 長條圖：data = [{label, value, tip}]
+   - 高度依最大值換算成「好讀的刻度」（例如 355 → 0/100/200/300/400）
+   - 每根柱子頂端 4px 圓角，柱子之間留空隙
+   - 每一欄有透明的大感應區，滑鼠移過或手指點擊都會顯示提示框 */
+function barChart(el, data, fmt, integer = false){
+  const W = el.clientWidth || 600, H = 220, P = { l: 56, r: 8, t: 14, b: 26 };
+  const iw = W - P.l - P.r, ih = H - P.t - P.b;
+  const max = Math.max(0, ...data.map(d => d.value));
+  let top = 4;
+  if (max > 0) { const p = 10 ** Math.floor(Math.log10(max)); top = Math.ceil(max / p * 2) / 2 * p; }
+  if (integer) top = Math.max(1, Math.ceil(max / 4)) * 4;   // 整數刻度：0、n、2n、3n、4n
+  const y = v => P.t + ih - v / top * ih;
+  const bw = iw / data.length, w = Math.max(2, Math.min(36, bw - 4));
+  const every = Math.ceil(data.length / Math.max(1, Math.floor(iw / 46)));
+  let s = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = top * k / 4, yy = y(v);
+    s += `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${yy}" y2="${yy}"/>
+          <text class="ax" x="${P.l - 6}" y="${yy + 4}" text-anchor="end">${fmt(Math.round(v)).replace(' 單', '')}</text>`;
+  }
+  data.forEach((d, i) => {
+    const x = P.l + i * bw + (bw - w) / 2, h = Math.max(0, ih - (y(d.value) - P.t)), yt = y(d.value);
+    if (h > 0) {
+      const r = Math.min(4, w / 2, h);
+      s += `<path class="bar" data-i="${i}" d="M${x},${yt + h}V${yt + r}Q${x},${yt} ${x + r},${yt}H${x + w - r}Q${x + w},${yt} ${x + w},${yt + r}V${yt + h}Z"/>`;
+    }
+    if (i % every === 0) s += `<text class="ax" x="${x + w / 2}" y="${H - 8}" text-anchor="middle">${esc(d.label)}</text>`;
+    s += `<rect class="hit" data-i="${i}" x="${P.l + i * bw}" y="${P.t}" width="${bw}" height="${ih}" tabindex="0" aria-label="${esc(d.tip)}"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="長條圖">${s}</svg><div class="tip" role="tooltip"></div>`;
+  const tip = el.querySelector('.tip');
+  const show = t => {
+    const i = +t.dataset.i, d = data[i];
+    el.querySelectorAll('.bar').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
+    tip.textContent = d.tip;
+    const x = P.l + i * bw + bw / 2;
+    tip.style.left = Math.min(Math.max(x, 90), W - 90) + 'px';
+    tip.style.top = Math.min(y(d.value), P.t + ih - 10) + 'px';
+    tip.classList.add('show');
+  };
+  const hide = () => { tip.classList.remove('show'); el.querySelectorAll('.bar.on').forEach(b => b.classList.remove('on')); };
+  el.querySelectorAll('.hit').forEach(r => {
+    r.addEventListener('mouseenter', () => show(r)); r.addEventListener('focus', () => show(r));
+    r.addEventListener('click', () => show(r));
+    r.addEventListener('mouseleave', hide); r.addEventListener('blur', hide);
+  });
+}
+
+// 匯出 CSV（加 BOM，Excel 開啟中文才不會亂碼）
+$('stCsv').onclick = () => {
+  if (!stData) return;
+  const rows = [['每日營業額'], ['日期', '訂單數', '營業額'], ...stData.daily.map(r => [r.key, r.n, r.value]),
+    [], ['品項銷售'], ['品項', '份數', '金額'], ...stData.items.map(i => [i.name, i.qty, i.amt])];
+  const csv = '﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `銷售統計_${ymd(stData.from)}_${ymd(new Date(+stData.to - DAY))}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 
 // ---------- 接單 ----------
 async function loadOrders(){
