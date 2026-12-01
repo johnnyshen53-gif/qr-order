@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>線上點餐</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=Playfair+Display+SC:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  header{position:sticky;top:0;z-index:10;background:var(--bg);padding:14px 16px 8px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .table-badge{background:var(--primary);color:#fff;border-radius:10px;padding:4px 10px;font-weight:700;font-size:14px}
+  .who{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:99px;background:var(--card);box-shadow:var(--shadow);font-size:14px}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;min-height:40px;padding:0 16px;border-radius:99px;background:var(--card);border:1.5px solid var(--border);font-weight:600}
+  .chip.on{background:var(--fg);color:#fff;border-color:var(--fg)}
+  main{padding:4px 16px 120px;max-width:720px;margin:0 auto}
+  .cat-title{margin:20px 0 10px;font-size:20px}
+  .item{display:flex;gap:12px;padding:14px;margin-bottom:10px;align-items:center}
+  .item img{width:76px;height:76px;border-radius:10px;object-fit:cover;flex:none;background:var(--muted)}
+  .item .txt{flex:1;min-width:0}
+  .item h3{font-size:16px}
+  .item p{margin:2px 0 4px;font-size:14px}
+  .item.soldout{opacity:.55}
+  .add{background:var(--primary);color:#fff}
+  .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%);z-index:20}
+  .bar .btn{width:100%;max-width:688px;margin:0 auto;display:flex;justify-content:space-between;min-height:56px;font-size:17px;border-radius:16px;box-shadow:0 6px 20px rgba(220,38,38,.35)}
+  .count{background:#fff;color:var(--primary);border-radius:99px;min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;padding:0 6px}
+  /* 購物車抽屜 */
+  .sheet{position:fixed;inset:0;z-index:30;display:none}
+  .sheet.open{display:block}
+  .sheet .shade{position:absolute;inset:0;background:rgba(30,5,5,.45)}
+  .sheet .panel{position:absolute;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+  .line{display:flex;gap:10px;align-items:center;padding:12px;margin-bottom:8px}
+  .line .txt{flex:1;min-width:0}
+  .stepper{display:flex;align-items:center;gap:4px}
+  .stepper .icon-btn{background:var(--muted)}
+  .stepper b{min-width:24px;text-align:center}
+  .total{display:flex;justify-content:space-between;font-size:18px;margin:14px 2px}
+  .status{font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px}
+  .s-new{background:var(--warn-soft);color:var(--warn)} .s-preparing{background:var(--primary-soft);color:var(--primary)}
+  .s-served{background:var(--ok-soft);color:var(--ok)} .s-cancelled{background:var(--muted);color:var(--muted-fg)}
+  .empty{text-align:center;padding:30px 0}
+  .live{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+  .qty-row{display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0}
+  .qty-row b{font-size:22px;min-width:32px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1 class="brand" id="shopName" style="font-size:22px">線上點餐</h1>
+      <span class="table-badge" id="tableName">載入中…</span>
+    </div>
+    <button class="who" id="whoBtn" aria-label="修改我的暱稱">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+      <span id="whoName">我</span>
+    </button>
+  </div>
+  <nav class="chips" id="chips" aria-label="菜單分類"></nav>
+</header>
+
+<main id="menu"></main>
+
+<div class="bar">
+  <button class="btn btn-primary" id="cartBtn" aria-label="開啟共享購物車">
+    <span style="display:flex;align-items:center;gap:8px">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
+      本桌購物車 <span class="count" id="cartCount">0</span>
+    </span>
+    <span class="price" id="cartTotal">$0</span>
+  </button>
+</div>
+
+<!-- 購物車抽屜 -->
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="shade" data-close></div>
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2 id="sheetTitle" style="font-size:20px">本桌共享購物車</h2>
+      <button class="icon-btn btn-ghost" data-close aria-label="關閉">
+        <svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p class="live muted"><span class="dot"></span>同桌的人加的餐點會即時出現在這裡</p>
+    <div id="cartList"></div>
+    <div class="total"><span>合計</span><span class="price" id="sheetTotal">$0</span></div>
+    <button class="btn btn-primary" id="submitBtn" style="width:100%;min-height:52px">送出訂單給店家</button>
+    <h2 style="font-size:18px;margin:26px 0 10px">已送出的訂單</h2>
+    <div id="orderList"></div>
+  </div>
+</div>
+
+<!-- 加入品項對話框 -->
+<dialog id="addDlg">
+  <form method="dialog" id="addForm">
+    <h2 id="addName" style="font-size:20px"></h2>
+    <p class="muted price" id="addPrice"></p>
+    <div class="qty-row">
+      <button type="button" class="icon-btn btn-ghost" id="qMinus" aria-label="減少數量"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <b id="qVal" aria-live="polite">1</b>
+      <button type="button" class="icon-btn btn-ghost" id="qPlus" aria-label="增加數量"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div class="field">
+      <label for="addNote">備註（選填）</label>
+      <input class="input" id="addNote" maxlength="100" placeholder="例：不要香菜、去冰">
+    </div>
+    <div style="display:flex;gap:10px">
+      <button type="button" class="btn btn-ghost" style="flex:1" id="addCancel">取消</button>
+      <button type="submit" class="btn btn-primary" style="flex:2" id="addOk">加入購物車</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 暱稱對話框 -->
+<dialog id="nickDlg">
+  <form method="dialog" id="nickForm">
+    <h2 style="font-size:20px;margin-bottom:6px">怎麼稱呼你？</h2>
+    <p class="muted" style="margin-top:0">同桌的人會看到每道餐點是誰點的</p>
+    <div class="field">
+      <label for="nickInput">暱稱</label>
+      <input class="input" id="nickInput" maxlength="20" required placeholder="例：小明">
+    </div>
+    <button class="btn btn-primary" style="width:100%">開始點餐</button>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+/* ============================================================
+   客人點餐頁的運作邏輯
+   1. 從網址 ?t=xxxx 取得桌子 token（印在 QR code 裡）
+   2. 讀菜單 → 畫出畫面
+   3. 加入購物車時呼叫資料庫函式 cart_add
+   4.「即時同步」：每次購物車變動，就在「這桌專屬頻道」廣播一聲 refresh，
+      同桌其他手機收到後重新讀一次購物車 → 大家看到的都一樣
+   5. 送出訂單時呼叫 submit_order，資料庫自動算錢並清空購物車
+   ============================================================ */
+const cfg = window.APP_CONFIG;
+const db = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY);
+const token = new URLSearchParams(location.search).get('t');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '$' + Number(n || 0).toLocaleString('zh-TW');
+const STATUS = {new:'已送出，等待店家', preparing:'製作中', served:'已上菜', cancelled:'已取消'};
+
+let menu = [], cats = [], cart = [], channel, nick = '';
+
+// localStorage 在部分瀏覽器（無痕模式）會出錯，所以包 try/catch
+const store = {
+  get(k){ try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  set(k,v){ try { localStorage.setItem(k, v); } catch {} }
+};
+
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function init(){
+  $('shopName').textContent = cfg.SHOP_NAME;
+  if (!token) { $('tableName').textContent = '請掃描桌上的 QR code'; return; }
+
+  // 確認桌號
+  const { data: table, error } = await db.rpc('get_table_info', { p_token: token });
+  if (error || !table) { $('tableName').textContent = '桌號無效，請洽店員'; return; }
+  $('tableName').textContent = '桌號 ' + table.name;
+  document.title = `${table.name} 桌｜${cfg.SHOP_NAME}`;
+
+  // 暱稱（第一次進來時詢問）
+  nick = store.get('nick');
+  if (nick) $('whoName').textContent = nick; else $('nickDlg').showModal();
+
+  await loadMenu();
+  await refreshCart();
+  subscribe();
+  // 保險：每 20 秒自動重抓一次，避免網路斷線漏掉廣播
+  setInterval(() => { refreshCart(); if ($('sheet').classList.contains('open')) loadOrders(); }, 20000);
+}
+
+async function loadMenu(){
+  const [c, m] = await Promise.all([
+    db.from('categories').select('*').order('sort'),
+    db.from('menu_items').select('*').order('sort')
+  ]);
+  cats = c.data || []; menu = m.data || [];
+  renderMenu();
+}
+
+function renderMenu(){
+  // 沒有分類的品項歸到「其他」
+  const groups = cats.map(c => ({ ...c, items: menu.filter(i => i.category_id === c.id) }));
+  const others = menu.filter(i => !cats.some(c => c.id === i.category_id));
+  if (others.length) groups.push({ id: 'x', name: '其他', items: others });
+  const shown = groups.filter(g => g.items.length);
+
+  $('chips').innerHTML = shown.map((g, i) =>
+    `<button class="chip ${i ? '' : 'on'}" data-cat="${g.id}">${esc(g.name)}</button>`).join('');
+  $('menu').innerHTML = shown.map(g => `
+    <section id="cat-${g.id}">
+      <h2 class="cat-title">${esc(g.name)}</h2>
+      ${g.items.map(i => `
+        <div class="item card ${i.available ? '' : 'soldout'}">
+          ${i.image_url ? `<img src="${esc(i.image_url)}" alt="${esc(i.name)}" loading="lazy" width="76" height="76">` : ''}
+          <div class="txt">
+            <h3>${esc(i.name)}</h3>
+            ${i.description ? `<p class="muted">${esc(i.description)}</p>` : ''}
+            <span class="price">${money(i.price)}</span>
+          </div>
+          ${i.available
+            ? `<button class="icon-btn add" data-add="${i.id}" aria-label="加入 ${esc(i.name)}"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`
+            : `<span class="tag">售完</span>`}
+        </div>`).join('')}
+    </section>`).join('') || '<p class="empty muted">菜單準備中</p>';
+}
+
+// 點分類 chip → 捲動到該區
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]'); if (!b) return;
+  document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+  const sec = $('cat-' + b.dataset.cat);
+  window.scrollTo({ top: sec.offsetTop - $('chips').getBoundingClientRect().bottom + 4, behavior: 'smooth' });
+});
+
+// ---------- 加入購物車 ----------
+let pending = null, qty = 1;
+$('menu').addEventListener('click', e => {
+  const b = e.target.closest('[data-add]'); if (!b) return;
+  pending = menu.find(i => i.id == b.dataset.add); qty = 1;
+  $('addName').textContent = pending.name;
+  $('addPrice').textContent = money(pending.price);
+  $('qVal').textContent = 1; $('addNote').value = '';
+  $('addDlg').showModal();
+});
+$('qMinus').onclick = () => { qty = Math.max(1, qty - 1); $('qVal').textContent = qty; };
+$('qPlus').onclick  = () => { qty = Math.min(99, qty + 1); $('qVal').textContent = qty; };
+$('addCancel').onclick = () => $('addDlg').close();
+$('addForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('addOk').disabled = true;
+  const { error } = await db.rpc('cart_add', {
+    p_token: token, p_item_id: pending.id, p_qty: qty, p_note: $('addNote').value, p_nick: nick
+  });
+  $('addOk').disabled = false;
+  if (error) return toast(error.message);
+  $('addDlg').close();
+  toast(`已加入 ${pending.name} × ${qty}`);
+  await refreshCart(); notify();
+});
+
+// ---------- 購物車 ----------
+async function refreshCart(){
+  const { data, error } = await db.rpc('get_cart', { p_token: token });
+  if (error) return;
+  cart = data || [];
+  const count = cart.reduce((s, c) => s + c.qty, 0);
+  const total = cart.reduce((s, c) => s + c.qty * c.price, 0);
+  $('cartCount').textContent = count;
+  $('cartTotal').textContent = $('sheetTotal').textContent = money(total);
+  $('submitBtn').disabled = !cart.length;
+  $('cartList').innerHTML = cart.length ? cart.map(c => `
+    <div class="line card">
+      <div class="txt">
+        <div><b>${esc(c.name)}</b> ${c.available ? '' : '<span class="tag">售完</span>'}</div>
+        ${c.note ? `<div class="muted" style="font-size:14px">備註：${esc(c.note)}</div>` : ''}
+        <span class="tag">${esc(c.added_by || '匿名')}</span>
+        <span class="price" style="margin-left:6px">${money(c.price * c.qty)}</span>
+      </div>
+      <div class="stepper">
+        <button class="icon-btn" data-q="${c.id}" data-v="${c.qty - 1}" aria-label="減少 ${esc(c.name)}">
+          <svg class="i" viewBox="0 0 24 24">${c.qty === 1 ? '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>' : '<path d="M5 12h14"/>'}</svg></button>
+        <b>${c.qty}</b>
+        <button class="icon-btn" data-q="${c.id}" data-v="${c.qty + 1}" aria-label="增加 ${esc(c.name)}">
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </div>`).join('') : '<p class="empty muted">購物車是空的，去菜單挑點好吃的吧！</p>';
+}
+
+$('cartList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-q]'); if (!b) return;
+  b.disabled = true;
+  const { error } = await db.rpc('cart_set_qty', { p_token: token, p_cart_id: +b.dataset.q, p_qty: +b.dataset.v });
+  if (error) toast(error.message);
+  await refreshCart(); notify();
+});
+
+$('submitBtn').onclick = async () => {
+  const total = $('sheetTotal').textContent;
+  if (!confirm(`確定送出整桌的訂單？合計 ${total}\n（同桌其他人的餐點也會一起送出）`)) return;
+  $('submitBtn').disabled = true;
+  const { error } = await db.rpc('submit_order', { p_token: token });
+  if (error) { toast(error.message); $('submitBtn').disabled = false; return; }
+  toast('訂單已送出，請稍候上菜');
+  await refreshCart(); await loadOrders(); notify('orders');
+};
+
+async function loadOrders(){
+  const { data } = await db.rpc('get_table_orders', { p_token: token });
+  const list = data || [];
+  $('orderList').innerHTML = list.length ? list.map(o => `
+    <div class="card" style="padding:14px;margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b>#${o.id}・${new Date(o.created_at).toLocaleTimeString('zh-TW', {hour:'2-digit', minute:'2-digit'})}</b>
+        <span class="status s-${o.status}">${STATUS[o.status]}</span>
+      </div>
+      <div class="muted" style="font-size:14px;margin-top:6px">
+        ${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}${i.note ? `（${esc(i.note)}）` : ''}`).join('、')}
+      </div>
+      <div class="price" style="text-align:right">${money(o.total)}</div>
+    </div>`).join('') : '<p class="muted">還沒有送出過訂單</p>';
+}
+
+// 開關抽屜
+$('cartBtn').onclick = () => { $('sheet').classList.add('open'); loadOrders(); };
+$('sheet').addEventListener('click', e => { if (e.target.closest('[data-close]')) $('sheet').classList.remove('open'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('sheet').classList.remove('open'); });
+
+// ---------- 暱稱 ----------
+$('whoBtn').onclick = () => { $('nickInput').value = nick; $('nickDlg').showModal(); };
+$('nickForm').addEventListener('submit', () => {
+  nick = $('nickInput').value.trim().slice(0, 20) || '匿名';
+  store.set('nick', nick); $('whoName').textContent = nick;
+});
+
+// ---------- 即時同步（Realtime Broadcast） ----------
+// 頻道名稱用桌子 token，所以只有同一桌的人會收到彼此的通知
+function subscribe(){
+  channel = db.channel('table-' + token, { config: { broadcast: { self: false } } });
+  channel
+    .on('broadcast', { event: 'cart' },   () => refreshCart())
+    .on('broadcast', { event: 'orders' }, () => { refreshCart(); loadOrders(); })
+    .subscribe();
+}
+function notify(event = 'cart'){ channel?.send({ type: 'broadcast', event, payload: {} }); }
+
+init();
+</script>
+</body>
+</html>

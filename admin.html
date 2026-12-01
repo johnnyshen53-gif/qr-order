@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>店家後台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=Playfair+Display+SC:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  .wrap{max-width:1200px;margin:0 auto;padding:16px}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .tabs{display:flex;gap:6px;background:var(--card);padding:6px;border-radius:14px;box-shadow:var(--shadow);margin-bottom:16px;overflow-x:auto}
+  .tab{min-height:44px;padding:0 18px;border-radius:10px;font-weight:600;flex:none}
+  .tab[aria-selected="true"]{background:var(--primary);color:#fff}
+  .badge{background:#fff;color:var(--primary);border-radius:99px;padding:0 7px;font-size:13px;margin-left:4px}
+  .tab:not([aria-selected="true"]) .badge{background:var(--primary);color:#fff}
+  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media (max-width:900px){.cols{grid-template-columns:1fr}}
+  .col h2{font-size:17px;margin:0 0 10px;display:flex;justify-content:space-between}
+  .order{padding:14px;margin-bottom:10px;border-left:5px solid var(--warn)}
+  .order.preparing{border-left-color:var(--primary)} .order.served{border-left-color:var(--ok);opacity:.8}
+  .order ul{margin:8px 0;padding-left:18px} .order li{margin:2px 0}
+  .order .acts{display:flex;gap:8px;flex-wrap:wrap}
+  .order .acts .btn{min-height:40px;padding:0 14px}
+  .row{display:flex;align-items:center;gap:10px;padding:12px 14px;margin-bottom:8px;flex-wrap:wrap}
+  .row .grow{flex:1;min-width:160px}
+  .switch{display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+  .switch input{width:20px;height:20px;accent-color:var(--ok)}
+  .qr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+  .qr-card{padding:16px;text-align:center}
+  .qr-card svg{width:180px;height:180px;display:block;margin:8px auto}
+  .qr-card .url{font-size:11px;word-break:break-all}
+  .login{max-width:380px;margin:12vh auto;padding:24px}
+  .empty{padding:20px;text-align:center}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media print{
+    body{background:#fff} .no-print{display:none!important}
+    .qr-card{box-shadow:none;border:1px dashed #999;break-inside:avoid}
+    .qr-grid{grid-template-columns:repeat(3,1fr)}
+  }
+</style>
+</head>
+<body>
+
+<!-- 登入畫面 -->
+<section id="loginView" class="card login" hidden>
+  <h1 class="brand" style="font-size:24px;margin-bottom:4px">店家後台</h1>
+  <p class="muted" style="margin-top:0">請用店家帳號登入</p>
+  <form id="loginForm">
+    <div class="field"><label for="email">Email</label><input class="input" id="email" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="pw">密碼</label><input class="input" id="pw" type="password" autocomplete="current-password" required></div>
+    <p id="loginErr" style="color:var(--primary);min-height:1.5em;margin:0 0 8px" role="alert"></p>
+    <button class="btn btn-primary" style="width:100%">登入</button>
+  </form>
+</section>
+
+<!-- 後台主畫面 -->
+<div id="appView" class="wrap" hidden>
+  <div class="topbar no-print">
+    <h1 class="brand" id="shopName" style="font-size:24px">店家後台</h1>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn btn-ghost" id="soundBtn" aria-pressed="false">開啟新單提示音</button>
+      <button class="btn btn-ghost" id="logoutBtn">登出</button>
+    </div>
+  </div>
+  <div class="tabs no-print" role="tablist">
+    <button class="tab" role="tab" data-tab="orders" aria-selected="true">接單<span class="badge" id="newBadge">0</span></button>
+    <button class="tab" role="tab" data-tab="menu" aria-selected="false">菜單管理</button>
+    <button class="tab" role="tab" data-tab="tables" aria-selected="false">桌位與 QR code</button>
+  </div>
+
+  <!-- 接單 -->
+  <section id="tab-orders">
+    <div class="cols">
+      <div class="col"><h2>新訂單 <span id="cNew" class="muted"></span></h2><div id="colNew"></div></div>
+      <div class="col"><h2>製作中 <span id="cPrep" class="muted"></span></h2><div id="colPrep"></div></div>
+      <div class="col"><h2>今日已上菜 <span id="cDone" class="muted"></span></h2><div id="colDone"></div></div>
+    </div>
+  </section>
+
+  <!-- 菜單管理 -->
+  <section id="tab-menu" hidden>
+    <div class="card" style="padding:16px;margin-bottom:16px">
+      <h2 style="font-size:18px;margin-bottom:10px">分類</h2>
+      <div id="catList"></div>
+      <form id="catForm" style="display:flex;gap:8px;margin-top:8px">
+        <label for="catName" class="muted" style="align-self:center;flex:none">新增分類</label>
+        <input class="input" id="catName" required placeholder="例：甜點">
+        <button class="btn btn-primary" style="flex:none">新增</button>
+      </form>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2 style="font-size:18px">品項</h2>
+      <button class="btn btn-primary" id="newItemBtn">＋ 新增品項</button>
+    </div>
+    <div id="itemList"></div>
+  </section>
+
+  <!-- 桌位與 QR -->
+  <section id="tab-tables" hidden>
+    <div class="card no-print" style="padding:16px;margin-bottom:16px">
+      <div class="field">
+        <label for="baseUrl">客人點餐頁網址（QR code 會指向這裡）</label>
+        <input class="input" id="baseUrl">
+        <small class="muted">預設是這個後台旁邊的 index.html。正式上線後改成你的公開網址。</small>
+      </div>
+      <form id="tableForm" style="display:flex;gap:8px;flex-wrap:wrap">
+        <input class="input" id="tableName" required placeholder="新桌號，例：B1" style="flex:1;min-width:140px" aria-label="新桌號">
+        <button class="btn btn-primary">新增桌位</button>
+        <button type="button" class="btn btn-ghost" onclick="print()">列印全部 QR code</button>
+      </form>
+    </div>
+    <div class="qr-grid" id="qrGrid"></div>
+  </section>
+</div>
+
+<!-- 品項編輯 -->
+<dialog id="itemDlg">
+  <form id="itemForm">
+    <h2 id="itemDlgTitle" style="font-size:20px;margin-bottom:12px">品項</h2>
+    <div class="field"><label for="fName">品名</label><input class="input" id="fName" required maxlength="40"></div>
+    <div class="grid2">
+      <div class="field"><label for="fPrice">價格（元）</label><input class="input" id="fPrice" type="number" min="0" step="1" required inputmode="numeric"></div>
+      <div class="field"><label for="fCat">分類</label><select class="input" id="fCat"></select></div>
+    </div>
+    <div class="field"><label for="fDesc">說明（選填）</label><input class="input" id="fDesc" maxlength="80"></div>
+    <div class="field"><label for="fImg">圖片網址（選填）</label><input class="input" id="fImg" type="url" placeholder="https://..."></div>
+    <div class="grid2">
+      <div class="field"><label for="fSort">排序（小的在前）</label><input class="input" id="fSort" type="number" value="0"></div>
+      <label class="switch"><input type="checkbox" id="fAvail" checked> 供應中</label>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:6px">
+      <button type="button" class="btn btn-ghost" style="flex:1" onclick="itemDlg.close()">取消</button>
+      <button class="btn btn-primary" style="flex:2">儲存</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="config.js"></script>
+<script>
+/* ============================================================
+   店家後台的運作邏輯
+   - 登入：Supabase Auth（email + 密碼），再確認帳號有在 admins 名單
+   - 接單：讀今天的訂單分三欄；資料庫一有新訂單，Realtime 會推播過來
+   - 改訂單狀態後，對「那一桌的頻道」廣播，客人手機上的狀態就會即時更新
+   - 菜單、桌位：直接讀寫資料表（RLS 只允許 admins 名單內的人）
+   - QR code：網址 = 點餐頁網址 + ?t=桌子token，用 qrcode-generator 畫成 SVG
+   ============================================================ */
+const cfg = window.APP_CONFIG;
+const db = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '$' + Number(n || 0).toLocaleString('zh-TW');
+const hhmm = d => new Date(d).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+
+let tables = [], cats = [], items = [], orders = [], sound = false;
+
+// ---------- 登入 ----------
+async function boot(){
+  $('shopName').textContent = cfg.SHOP_NAME + '・後台';
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return showLogin();
+  const { data: ok } = await db.rpc('is_admin');
+  if (!ok) { await db.auth.signOut(); return showLogin('此帳號不是店家管理員'); }
+  $('loginView').hidden = true; $('appView').hidden = false;
+  $('baseUrl').value = store.get('baseUrl') || location.href.replace(/admin\.html.*$/, 'index.html');
+  await Promise.all([loadTables(), loadMenu()]);
+  await loadOrders();
+  listenOrders();
+}
+function showLogin(msg = ''){ $('appView').hidden = true; $('loginView').hidden = false; $('loginErr').textContent = msg; }
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $('email').value, password: $('pw').value });
+  if (error) return showLogin('帳號或密碼錯誤');
+  boot();
+});
+$('logoutBtn').onclick = async () => { await db.auth.signOut(); location.reload(); };
+
+// ---------- 分頁 ----------
+document.querySelector('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === b));
+  ['orders','menu','tables'].forEach(n => $('tab-' + n).hidden = n !== b.dataset.tab);
+});
+
+// ---------- 接單 ----------
+async function loadOrders(){
+  const start = new Date(); start.setHours(0,0,0,0);           // 今天 00:00 起
+  const { data, error } = await db.from('orders')
+    .select('*, order_items(*)').gte('created_at', start.toISOString())
+    .order('created_at', { ascending: true });
+  if (error) return toast('讀取訂單失敗');
+  orders = data;
+  const by = s => orders.filter(o => o.status === s);
+  const draw = (list, el) => $(el).innerHTML = list.map(orderCard).join('') || '<p class="empty muted">目前沒有</p>';
+  draw(by('new'), 'colNew'); draw(by('preparing'), 'colPrep'); draw(by('served').reverse(), 'colDone');
+  $('cNew').textContent = by('new').length; $('cPrep').textContent = by('preparing').length; $('cDone').textContent = by('served').length;
+  $('newBadge').textContent = by('new').length;
+  document.title = (by('new').length ? `(${by('new').length}) ` : '') + '店家後台';
+}
+function orderCard(o){
+  const next = { new: ['preparing','開始製作','btn-primary'], preparing: ['served','已上菜','btn-ok'] }[o.status];
+  return `<article class="order card ${o.status}">
+    <div style="display:flex;justify-content:space-between"><b style="font-size:18px">桌 ${esc(o.table_name)}</b><span class="muted">#${o.id}・${hhmm(o.created_at)}</span></div>
+    <ul>${o.order_items.sort((a,b) => a.id - b.id).map(i => `<li><b>${esc(i.name)} × ${i.qty}</b>
+      ${i.note ? `<span style="color:var(--primary)">（${esc(i.note)}）</span>` : ''} <span class="tag">${esc(i.added_by || '')}</span></li>`).join('')}</ul>
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span class="price">${money(o.total)}</span>
+      <div class="acts">
+        ${next ? `<button class="btn ${next[2]}" data-set="${o.id}" data-s="${next[0]}">${next[1]}</button>` : ''}
+        ${o.status === 'new' ? `<button class="btn btn-ghost" data-set="${o.id}" data-s="cancelled">取消</button>` : ''}
+      </div>
+    </div></article>`;
+}
+$('tab-orders').addEventListener('click', async e => {
+  const b = e.target.closest('[data-set]'); if (!b) return;
+  if (b.dataset.s === 'cancelled' && !confirm('確定取消這張訂單？')) return;
+  b.disabled = true;
+  const o = orders.find(x => x.id == b.dataset.set);
+  const { error } = await db.from('orders').update({ status: b.dataset.s }).eq('id', o.id);
+  if (error) { toast('更新失敗'); b.disabled = false; return; }
+  pingTable(o.table_id);
+  loadOrders();
+});
+// 通知該桌客人「訂單狀態變了」
+function pingTable(tableId){
+  const t = tables.find(x => x.id === tableId); if (!t) return;
+  const ch = db.channel('table-' + t.token);
+  ch.subscribe(status => {
+    if (status === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'orders', payload: {} }).then(() => db.removeChannel(ch));
+  });
+}
+// 資料庫有新訂單 / 狀態變動 → 自動重新整理
+function listenOrders(){
+  db.channel('kitchen')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, p => {
+      if (p.eventType === 'INSERT') { beep(); toast('有新訂單！'); }
+      loadOrders();
+    }).subscribe();
+  setInterval(loadOrders, 30000);   // 保險：每 30 秒重抓
+}
+// 提示音（瀏覽器規定要使用者先按一下才能播放聲音，所以有開關按鈕）
+let actx;
+$('soundBtn').onclick = () => {
+  sound = !sound; actx = actx || new AudioContext(); actx.resume();
+  $('soundBtn').textContent = sound ? '提示音：開' : '開啟新單提示音';
+  $('soundBtn').setAttribute('aria-pressed', sound); if (sound) beep();
+};
+function beep(){
+  if (!sound || !actx) return;
+  [0, .18].forEach(t => { const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 880; g.gain.value = .2; o.connect(g); g.connect(actx.destination);
+    o.start(actx.currentTime + t); o.stop(actx.currentTime + t + .12); });
+}
+
+// ---------- 菜單管理 ----------
+async function loadMenu(){
+  const [c, m] = await Promise.all([db.from('categories').select('*').order('sort'), db.from('menu_items').select('*').order('sort')]);
+  cats = c.data || []; items = m.data || [];
+  $('catList').innerHTML = cats.map(c => `<div class="row card" style="box-shadow:none;background:var(--muted)">
+      <input class="input grow" value="${esc(c.name)}" data-cat-name="${c.id}" aria-label="分類名稱">
+      <input class="input" type="number" value="${c.sort}" data-cat-sort="${c.id}" style="width:80px" aria-label="排序">
+      <button class="btn btn-ghost" data-cat-del="${c.id}">刪除</button></div>`).join('') || '<p class="muted">尚無分類</p>';
+  $('fCat').innerHTML = '<option value="">（未分類）</option>' + cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const catName = id => cats.find(c => c.id === id)?.name || '未分類';
+  $('itemList').innerHTML = items.map(i => `<div class="row card">
+      <div class="grow"><b>${esc(i.name)}</b> <span class="tag">${esc(catName(i.category_id))}</span>
+        <div class="muted" style="font-size:14px">${esc(i.description || '')}</div></div>
+      <span class="price">${money(i.price)}</span>
+      <label class="switch"><input type="checkbox" data-avail="${i.id}" ${i.available ? 'checked' : ''}> ${i.available ? '供應中' : '售完'}</label>
+      <button class="btn btn-ghost" data-edit="${i.id}">編輯</button>
+      <button class="btn btn-ghost" data-del="${i.id}">刪除</button></div>`).join('') || '<p class="empty muted">尚無品項</p>';
+}
+$('catForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { error } = await db.from('categories').insert({ name: $('catName').value.trim(), sort: cats.length + 1 });
+  if (error) return toast('新增失敗'); $('catName').value = ''; loadMenu();
+});
+$('catList').addEventListener('change', async e => {
+  const id = e.target.dataset.catName || e.target.dataset.catSort; if (!id) return;
+  const patch = e.target.dataset.catName ? { name: e.target.value.trim() } : { sort: +e.target.value };
+  const { error } = await db.from('categories').update(patch).eq('id', id);
+  toast(error ? '儲存失敗' : '已儲存'); loadMenu();
+});
+$('catList').addEventListener('click', async e => {
+  const id = e.target.dataset.catDel; if (!id || !confirm('刪除分類？（品項會變成未分類，不會被刪）')) return;
+  await db.from('categories').delete().eq('id', id); loadMenu();
+});
+
+let editingId = null;
+function openItem(i = {}){
+  editingId = i.id || null;
+  $('itemDlgTitle').textContent = editingId ? '編輯品項' : '新增品項';
+  $('fName').value = i.name || ''; $('fPrice').value = i.price ?? ''; $('fCat').value = i.category_id || '';
+  $('fDesc').value = i.description || ''; $('fImg').value = i.image_url || '';
+  $('fSort').value = i.sort ?? 0; $('fAvail').checked = i.available ?? true;
+  $('itemDlg').showModal();
+}
+$('newItemBtn').onclick = () => openItem();
+$('itemForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const row = { name: $('fName').value.trim(), price: Math.round(+$('fPrice').value), category_id: $('fCat').value ? +$('fCat').value : null,
+    description: $('fDesc').value.trim() || null, image_url: $('fImg').value.trim() || null, sort: +$('fSort').value || 0, available: $('fAvail').checked };
+  const q = editingId ? db.from('menu_items').update(row).eq('id', editingId) : db.from('menu_items').insert(row);
+  const { error } = await q;
+  if (error) return toast('儲存失敗：' + error.message);
+  $('itemDlg').close(); toast('已儲存'); loadMenu();
+});
+$('itemList').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
+  if (ed) openItem(items.find(i => i.id == ed.dataset.edit));
+  if (del && confirm('確定刪除這個品項？（若只是暫時沒貨，建議改成「售完」）')) {
+    await db.from('menu_items').delete().eq('id', del.dataset.del); loadMenu();
+  }
+});
+$('itemList').addEventListener('change', async e => {
+  const id = e.target.dataset.avail; if (!id) return;
+  await db.from('menu_items').update({ available: e.target.checked }).eq('id', id); loadMenu();
+});
+
+// ---------- 桌位與 QR ----------
+async function loadTables(){
+  const { data } = await db.from('dining_tables').select('*').order('name');
+  tables = data || []; drawQR();
+}
+function tableUrl(t){ return $('baseUrl').value.trim() + '?t=' + t.token; }
+function drawQR(){
+  $('qrGrid').innerHTML = tables.map(t => {
+    const qr = qrcode(0, 'M'); qr.addData(tableUrl(t)); qr.make();
+    return `<div class="qr-card card" style="${t.active ? '' : 'opacity:.5'}">
+      <h3 class="brand" style="font-size:16px">${esc(cfg.SHOP_NAME)}</h3>
+      <div style="font-size:26px;font-weight:700">桌號 ${esc(t.name)}</div>
+      ${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}
+      <div>掃描點餐・同桌可一起加點</div>
+      <div class="url muted no-print">${esc(tableUrl(t))}</div>
+      <div class="no-print" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px">
+        <a class="btn btn-ghost" href="${esc(tableUrl(t))}" target="_blank" rel="noopener">開啟</a>
+        <button class="btn btn-ghost" data-tg="${t.id}">${t.active ? '停用' : '啟用'}</button>
+        <button class="btn btn-ghost" data-rt="${t.id}" title="舊 QR code 會失效">換新 QR</button>
+        <button class="btn btn-ghost" data-tdel="${t.id}">刪除</button>
+      </div></div>`;
+  }).join('') || '<p class="empty muted">尚無桌位</p>';
+}
+$('baseUrl').addEventListener('change', () => { store.set('baseUrl', $('baseUrl').value.trim()); drawQR(); });
+$('tableForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { error } = await db.from('dining_tables').insert({ name: $('tableName').value.trim() });
+  if (error) return toast('新增失敗'); $('tableName').value = ''; loadTables();
+});
+$('qrGrid').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const t = tables.find(x => x.id == (b.dataset.tg || b.dataset.rt || b.dataset.tdel));
+  if (b.dataset.tg) await db.from('dining_tables').update({ active: !t.active }).eq('id', t.id);
+  if (b.dataset.rt && confirm(`桌 ${t.name} 換新 QR code？舊的貼紙會失效，需要重新列印。`))
+    await db.from('dining_tables').update({ token: crypto.randomUUID() }).eq('id', t.id);
+  if (b.dataset.tdel && confirm(`刪除桌 ${t.name}？`)) await db.from('dining_tables').delete().eq('id', t.id);
+  loadTables();
+});
+
+boot();
+</script>
+</body>
+</html>
