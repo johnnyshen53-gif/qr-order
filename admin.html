@@ -90,7 +90,7 @@
   <h1 class="brand" style="font-size:24px;margin-bottom:4px">店家後台</h1>
   <p class="muted" style="margin-top:0">請用店家帳號登入</p>
   <form id="loginForm">
-    <div class="field"><label for="email">Email</label><input class="input" id="email" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="email">帳號或 Email</label><input class="input" id="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="例：counter"></div>
     <div class="field"><label for="pw">密碼</label><input class="input" id="pw" type="password" autocomplete="current-password" required></div>
     <p id="loginErr" style="color:var(--primary);min-height:1.5em;margin:0 0 8px" role="alert"></p>
     <button class="btn btn-primary" style="width:100%">登入</button>
@@ -284,7 +284,10 @@ async function boot(){
 function showLogin(msg = ''){ $('appView').hidden = true; $('loginView').hidden = false; $('loginErr').textContent = msg; }
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const { error } = await db.auth.signInWithPassword({ email: $('email').value, password: $('pw').value });
+  // 沒有 @ 的帳號（例如 counter）自動補成 counter@example.com，員工不需要真的 email
+  const id = $('email').value.trim().toLowerCase();
+  const email = id.includes('@') ? id : id + '@example.com';
+  const { error } = await db.auth.signInWithPassword({ email, password: $('pw').value });
   if (error) return showLogin('帳號或密碼錯誤');
   boot();
 });
