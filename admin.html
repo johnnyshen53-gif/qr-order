@@ -15,8 +15,24 @@
   .tab[aria-selected="true"]{background:var(--primary);color:#fff}
   .badge{background:#fff;color:var(--primary);border-radius:99px;padding:0 7px;font-size:13px;margin-left:4px}
   .tab:not([aria-selected="true"]) .badge{background:var(--primary);color:#fff}
-  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-  @media (max-width:900px){.cols{grid-template-columns:1fr}}
+  .cols{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  @media (max-width:1100px){.cols{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:640px){.cols{grid-template-columns:1fr}}
+  .order.ready{border-left-color:var(--ok)}
+  .pno{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+  .type{font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px;vertical-align:middle}
+  .type.takeout{background:var(--warn-soft);color:var(--warn)} .type.dine_in{background:var(--muted);color:var(--fg)}
+  .order .opt-line{font-size:14px;color:var(--muted-fg);font-weight:400}
+  .grp{padding:14px;margin-bottom:10px;background:var(--muted);border-radius:12px}
+  .grp .rules{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;align-items:end}
+  @media (max-width:700px){.grp .rules{grid-template-columns:1fr 1fr}}
+  .grp .rules label{font-size:12px;color:var(--muted-fg);display:block}
+  .chips-edit{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .chip-edit{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1.5px solid var(--border);border-radius:99px;padding:2px 4px 2px 12px;min-height:40px}
+  .chip-edit.off{opacity:.5;text-decoration:line-through}
+  .chip-edit button{min-width:32px;height:32px;padding:0 8px;border-radius:99px;font-size:13px;color:var(--muted-fg);display:inline-flex;align-items:center;justify-content:center}
+  .chip-edit button:hover{background:var(--muted)}
+  .gchk{display:flex;flex-wrap:wrap;gap:6px 14px}
   .col h2{font-size:17px;margin:0 0 10px;display:flex;justify-content:space-between}
   .order{padding:14px;margin-bottom:10px;border-left:5px solid var(--warn)}
   .order.preparing{border-left-color:var(--primary)} .order.served{border-left-color:var(--ok);opacity:.8}
@@ -102,7 +118,8 @@
     <div class="cols">
       <div class="col"><h2>新訂單 <span id="cNew" class="muted"></span></h2><div id="colNew"></div></div>
       <div class="col"><h2>製作中 <span id="cPrep" class="muted"></span></h2><div id="colPrep"></div></div>
-      <div class="col"><h2>今日已上菜 <span id="cDone" class="muted"></span></h2><div id="colDone"></div></div>
+      <div class="col"><h2>待取餐（已叫號）<span id="cReady" class="muted"></span></h2><div id="colReady"></div></div>
+      <div class="col"><h2>今日已完成 <span id="cDone" class="muted"></span></h2><div id="colDone"></div></div>
     </div>
   </section>
 
@@ -144,6 +161,11 @@
       <h2>品項銷售排行</h2>
       <div id="stItems" style="overflow-x:auto"></div>
     </div>
+    <div class="card chart-card">
+      <h2>配料與選項人氣</h2>
+      <p class="muted" style="font-size:14px;margin:-4px 0 8px">每個選項被點了幾份（例：一碗冰選了芋圓 ×2 份 = 2），方便決定備料量</p>
+      <div id="stOpts" style="overflow-x:auto"></div>
+    </div>
   </section>
 
   <!-- 菜單管理 -->
@@ -154,6 +176,16 @@
       <form id="catForm" style="display:flex;gap:8px;margin-top:8px">
         <label for="catName" class="muted" style="align-self:center;flex:none">新增分類</label>
         <input class="input" id="catName" required placeholder="例：甜點">
+        <button class="btn btn-primary" style="flex:none">新增</button>
+      </form>
+    </div>
+    <div class="card" style="padding:16px;margin-bottom:16px">
+      <h2 style="font-size:18px">選項群組 <small class="muted" style="font-weight:400;font-size:14px">配料、甜度、淋醬、份量…</small></h2>
+      <p class="muted" style="font-size:14px;margin:4px 0 12px">「免費數」= 含在基本價裡可選幾項；超過後每項加「超量加價」。單選請把「最多」設 1。</p>
+      <div id="grpList"></div>
+      <form id="grpForm" style="display:flex;gap:8px;margin-top:8px">
+        <label for="grpName" class="muted" style="align-self:center;flex:none">新增群組</label>
+        <input class="input" id="grpName" required placeholder="例：冰量">
         <button class="btn btn-primary" style="flex:none">新增</button>
       </form>
     </div>
@@ -173,9 +205,11 @@
         <small class="muted">預設是這個後台旁邊的 index.html。正式上線後改成你的公開網址。</small>
       </div>
       <form id="tableForm" style="display:flex;gap:8px;flex-wrap:wrap">
-        <input class="input" id="tableName" required placeholder="新桌號，例：B1" style="flex:1;min-width:140px" aria-label="新桌號">
+        <select class="input" id="tableKind" style="width:auto" aria-label="類型"><option value="table">內用桌</option><option value="takeout">外帶（貼櫃台）</option></select>
+        <input class="input" id="tableName" required placeholder="桌號，例：B1" style="flex:1;min-width:140px" aria-label="桌號或名稱">
         <button class="btn btn-primary">新增桌位</button>
         <button type="button" class="btn btn-ghost" onclick="print()">列印全部 QR code</button>
+        <a class="btn btn-ghost" href="board.html" target="_blank" rel="noopener">開啟叫號螢幕</a>
       </form>
     </div>
     <div class="qr-grid" id="qrGrid"></div>
@@ -197,6 +231,10 @@
       <div class="field"><label for="fSort">排序（小的在前）</label><input class="input" id="fSort" type="number" value="0"></div>
       <label class="switch"><input type="checkbox" id="fAvail" checked> 供應中</label>
     </div>
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 12px">
+      <legend style="font-weight:600;font-size:14px;margin-bottom:6px">客人可以選的項目</legend>
+      <div class="gchk" id="fGroups"></div>
+    </fieldset>
     <div style="display:flex;gap:10px;margin-top:6px">
       <button type="button" class="btn btn-ghost" style="flex:1" onclick="itemDlg.close()">取消</button>
       <button class="btn btn-primary" style="flex:2">儲存</button>
@@ -228,6 +266,7 @@ const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch { re
 function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
 
 let tables = [], cats = [], items = [], orders = [], sound = false;
+let groups = [], opts = [], links = [];   // 選項群組、選項、品項↔群組
 
 // ---------- 登入 ----------
 async function boot(){
@@ -309,7 +348,7 @@ async function loadStats(){
   $('stNote').textContent = '讀取中…';
   try {
     const [cur, prev] = await Promise.all([
-      fetchAll(q(from, to, 'id,total,created_at,order_items(name,qty,price)')),
+      fetchAll(q(from, to, 'id,total,created_at,order_type,order_items(name,qty,price,options)')),
       fetchAll(q(prevFrom, from, 'total'))
     ]);
     stData = { cur, prev, from, to };
@@ -337,7 +376,7 @@ function renderStats(){
     kpi('營業額', money(rev), delta(rev, pRev)) +
     kpi('訂單數', cnt.toLocaleString('zh-TW'), delta(cnt, pCnt)) +
     kpi('客單價', money(cnt ? Math.round(rev / cnt) : 0), delta(cnt ? rev / cnt : 0, pCnt ? pRev / pCnt : 0)) +
-    kpi('售出份數', qty.toLocaleString('zh-TW'), '<span class="muted">所有品項加總</span>');
+    kpi('售出份數', qty.toLocaleString('zh-TW'), `<span class="muted">外帶 ${cur.filter(o => o.order_type === 'takeout').length} 單・內用 ${cur.filter(o => o.order_type !== 'takeout').length} 單</span>`);
 
   // 每日營業額（只選一天時隱藏）
   const daily = [];
@@ -370,6 +409,19 @@ function renderStats(){
     ${items.map((i, k) => `<tr><td>${k + 1}</td><td>${esc(i.name)}</td><td class="n">${i.qty}</td><td class="n">${money(i.amt)}</td>
       <td><div class="share"><i style="width:${Math.max(2, i.amt / top * 100)}px"></i><span class="muted">${(i.amt / itemTotal * 100).toFixed(1)}%</span></div></td></tr>`).join('')}
   </table>` : '<p class="empty muted">這段期間沒有銷售資料</p>';
+
+  // 選項人氣：把每筆明細的 options（[{group, items:[...]}]）攤開來計數
+  const om = {};
+  cur.forEach(o => o.order_items.forEach(i => (i.options || []).forEach(g => g.items.forEach(n => {
+    const k = g.group + '｜' + n; (om[k] ||= { group: g.group, name: n, qty: 0 }).qty += i.qty;
+  }))));
+  const ol = Object.values(om).sort((a, b) => a.group.localeCompare(b.group, 'zh-Hant') || b.qty - a.qty);
+  stData.opts = ol;
+  const omax = {}; ol.forEach(r => omax[r.group] = Math.max(omax[r.group] || 0, r.qty));
+  $('stOpts').innerHTML = ol.length ? `<table class="rank"><tr><th>群組</th><th>選項</th><th class="n">份數</th><th></th></tr>${
+    ol.map(r => `<tr><td>${esc(r.group)}</td><td>${esc(r.name)}</td><td class="n">${r.qty}</td>
+      <td><div class="share"><i style="width:${Math.max(2, r.qty / omax[r.group] * 100)}px"></i></div></td></tr>`).join('')}</table>`
+    : '<p class="empty muted">這段期間沒有選項資料</p>';
 
   drawCharts();
 }
@@ -433,7 +485,8 @@ function barChart(el, data, fmt, integer = false){
 $('stCsv').onclick = () => {
   if (!stData) return;
   const rows = [['每日營業額'], ['日期', '訂單數', '營業額'], ...stData.daily.map(r => [r.key, r.n, r.value]),
-    [], ['品項銷售'], ['品項', '份數', '金額'], ...stData.items.map(i => [i.name, i.qty, i.amt])];
+    [], ['品項銷售'], ['品項', '份數', '金額'], ...stData.items.map(i => [i.name, i.qty, i.amt]),
+    [], ['選項人氣'], ['群組', '選項', '份數'], ...stData.opts.map(r => [r.group, r.name, r.qty])];
   const csv = '﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -451,17 +504,30 @@ async function loadOrders(){
   orders = data;
   const by = s => orders.filter(o => o.status === s);
   const draw = (list, el) => $(el).innerHTML = list.map(orderCard).join('') || '<p class="empty muted">目前沒有</p>';
-  draw(by('new'), 'colNew'); draw(by('preparing'), 'colPrep'); draw(by('served').reverse(), 'colDone');
-  $('cNew').textContent = by('new').length; $('cPrep').textContent = by('preparing').length; $('cDone').textContent = by('served').length;
+  draw(by('new'), 'colNew'); draw(by('preparing'), 'colPrep'); draw(by('ready'), 'colReady'); draw(by('served').reverse(), 'colDone');
+  $('cNew').textContent = by('new').length; $('cPrep').textContent = by('preparing').length;
+  $('cReady').textContent = by('ready').length; $('cDone').textContent = by('served').length;
   $('newBadge').textContent = by('new').length;
   document.title = (by('new').length ? `(${by('new').length}) ` : '') + '店家後台';
 }
+/* 狀態流程：
+   內用：新訂單 → 製作中 → 已上桌
+   外帶：新訂單 → 製作中 → 叫號（待取餐，叫號螢幕會顯示）→ 已取餐 */
 function orderCard(o){
-  const next = { new: ['preparing','開始製作','btn-primary'], preparing: ['served','已上菜','btn-ok'] }[o.status];
+  const take = o.order_type === 'takeout';
+  const next = {
+    new: ['preparing', '開始製作', 'btn-primary'],
+    preparing: take ? ['ready', '做好了・叫號', 'btn-ok'] : ['served', '已上桌', 'btn-ok'],
+    ready: ['served', '已取餐', 'btn-ok']
+  }[o.status];
   return `<article class="order card ${o.status}">
-    <div style="display:flex;justify-content:space-between"><b style="font-size:18px">桌 ${esc(o.table_name)}</b><span class="muted">#${o.id}・${hhmm(o.created_at)}</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div><span class="pno">${String(o.pickup_no ?? o.id).padStart(3, '0')}</span>
+        <span class="type ${o.order_type}">${take ? '外帶' : '內用・桌 ' + esc(o.table_name)}</span></div>
+      <span class="muted">${hhmm(o.created_at)}</span></div>
     <ul>${o.order_items.sort((a,b) => a.id - b.id).map(i => `<li><b>${esc(i.name)} × ${i.qty}</b>
-      ${i.note ? `<span style="color:var(--primary)">（${esc(i.note)}）</span>` : ''} <span class="tag">${esc(i.added_by || '')}</span></li>`).join('')}</ul>
+      ${i.options_text ? `<div class="opt-line">${esc(i.options_text)}</div>` : ''}
+      ${i.note ? `<span style="color:var(--primary)">（${esc(i.note)}）</span>` : ''} ${i.added_by ? `<span class="tag">${esc(i.added_by)}</span>` : ''}</li>`).join('')}</ul>
     <div style="display:flex;justify-content:space-between;align-items:center">
       <span class="price">${money(o.total)}</span>
       <div class="acts">
@@ -478,8 +544,15 @@ $('tab-orders').addEventListener('click', async e => {
   const { error } = await db.from('orders').update({ status: b.dataset.s }).eq('id', o.id);
   if (error) { toast('更新失敗'); b.disabled = false; return; }
   pingTable(o.table_id);
+  pingBoard();
   loadOrders();
 });
+// 通知叫號螢幕更新
+let boardCh;
+function pingBoard(){
+  boardCh ||= db.channel('pickup-board').subscribe();
+  boardCh.send({ type: 'broadcast', event: 'update', payload: {} });
+}
 // 通知該桌客人「訂單狀態變了」
 function pingTable(tableId){
   const t = tables.find(x => x.id === tableId); if (!t) return;
@@ -513,8 +586,11 @@ function beep(){
 
 // ---------- 菜單管理 ----------
 async function loadMenu(){
-  const [c, m] = await Promise.all([db.from('categories').select('*').order('sort'), db.from('menu_items').select('*').order('sort')]);
+  const [c, m, g, o, l] = await Promise.all([db.from('categories').select('*').order('sort'), db.from('menu_items').select('*').order('sort'),
+    db.from('option_groups').select('*').order('sort'), db.from('options').select('*').order('sort'), db.from('item_option_groups').select('*')]);
   cats = c.data || []; items = m.data || [];
+  groups = g.data || []; opts = o.data || []; links = l.data || [];
+  drawGroups();
   $('catList').innerHTML = cats.map(c => `<div class="row card" style="box-shadow:none;background:var(--muted)">
       <input class="input grow" value="${esc(c.name)}" data-cat-name="${c.id}" aria-label="分類名稱">
       <input class="input" type="number" value="${c.sort}" data-cat-sort="${c.id}" style="width:80px" aria-label="排序">
@@ -523,7 +599,8 @@ async function loadMenu(){
   const catName = id => cats.find(c => c.id === id)?.name || '未分類';
   $('itemList').innerHTML = items.map(i => `<div class="row card">
       <div class="grow"><b>${esc(i.name)}</b> <span class="tag">${esc(catName(i.category_id))}</span>
-        <div class="muted" style="font-size:14px">${esc(i.description || '')}</div></div>
+        <div class="muted" style="font-size:14px">${esc(i.description || '')}</div>
+        <div class="muted" style="font-size:13px">${links.filter(l => l.item_id === i.id).map(l => esc(groups.find(g => g.id === l.group_id)?.name || '')).join('・') || '無選項'}</div></div>
       <span class="price">${money(i.price)}</span>
       <label class="switch"><input type="checkbox" data-avail="${i.id}" ${i.available ? 'checked' : ''}> ${i.available ? '供應中' : '售完'}</label>
       <button class="btn btn-ghost" data-edit="${i.id}">編輯</button>
@@ -552,6 +629,9 @@ function openItem(i = {}){
   $('fName').value = i.name || ''; $('fPrice').value = i.price ?? ''; $('fCat').value = i.category_id || '';
   $('fDesc').value = i.description || ''; $('fImg').value = i.image_url || '';
   $('fSort').value = i.sort ?? 0; $('fAvail').checked = i.available ?? true;
+  const mine = new Set(links.filter(l => l.item_id === i.id).map(l => l.group_id));
+  $('fGroups').innerHTML = groups.map(g => `<label class="switch"><input type="checkbox" value="${g.id}" ${mine.has(g.id) ? 'checked' : ''}> ${esc(g.name)}</label>`).join('')
+    || '<span class="muted">尚未建立選項群組</span>';
   $('itemDlg').showModal();
 }
 $('newItemBtn').onclick = () => openItem();
@@ -559,10 +639,66 @@ $('itemForm').addEventListener('submit', async e => {
   e.preventDefault();
   const row = { name: $('fName').value.trim(), price: Math.round(+$('fPrice').value), category_id: $('fCat').value ? +$('fCat').value : null,
     description: $('fDesc').value.trim() || null, image_url: $('fImg').value.trim() || null, sort: +$('fSort').value || 0, available: $('fAvail').checked };
-  const q = editingId ? db.from('menu_items').update(row).eq('id', editingId) : db.from('menu_items').insert(row);
-  const { error } = await q;
+  const q = editingId ? db.from('menu_items').update(row).eq('id', editingId).select('id') : db.from('menu_items').insert(row).select('id');
+  const { data, error } = await q;
   if (error) return toast('儲存失敗：' + error.message);
+  // 同步「可選群組」：先刪掉這個品項全部的對應，再依勾選重建
+  const id = data[0].id;
+  const picked = [...$('fGroups').querySelectorAll('input:checked')].map((x, k) => ({ item_id: id, group_id: +x.value, sort: k }));
+  await db.from('item_option_groups').delete().eq('item_id', id);
+  if (picked.length) await db.from('item_option_groups').insert(picked);
   $('itemDlg').close(); toast('已儲存'); loadMenu();
+});
+
+// ---------- 選項群組管理 ----------
+function drawGroups(){
+  $('grpList').innerHTML = groups.map(g => `<div class="grp" data-grp="${g.id}">
+    <div class="rules">
+      <div><label>群組名稱</label><input class="input" data-f="name" value="${esc(g.name)}"></div>
+      <div><label>最少選</label><input class="input" type="number" min="0" data-f="min_select" value="${g.min_select}"></div>
+      <div><label>最多選</label><input class="input" type="number" min="1" data-f="max_select" value="${g.max_select}"></div>
+      <div><label>免費數</label><input class="input" type="number" min="0" data-f="free_count" value="${g.free_count}"></div>
+      <div><label>超量加價</label><input class="input" type="number" min="0" data-f="extra_price" value="${g.extra_price}"></div>
+    </div>
+    <div class="chips-edit">
+      ${opts.filter(o => o.group_id === g.id).map(o => `<span class="chip-edit ${o.available ? '' : 'off'}">
+        ${esc(o.name)}${o.price ? ` +$${o.price}` : ''}
+        <button type="button" data-otg="${o.id}" title="${o.available ? '設為售完' : '恢復供應'}" aria-label="${esc(o.name)} ${o.available ? '設為售完' : '恢復供應'}">${o.available ? '設售完' : '恢復'}</button>
+        <button type="button" data-odel="${o.id}" aria-label="刪除 ${esc(o.name)}"><svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M18 6 6 18M6 6l12 12"/></svg></button></span>`).join('')}
+    </div>
+    <form class="opt-add" data-g="${g.id}" style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+      <input class="input" name="n" required placeholder="新選項，例：芋圓" style="flex:2;min-width:120px" aria-label="新選項名稱">
+      <input class="input" name="p" type="number" min="0" value="0" style="flex:1;min-width:80px" aria-label="加價">
+      <button class="btn btn-ghost">加入選項</button>
+      <button type="button" class="btn btn-ghost" data-gdel="${g.id}">刪除群組</button>
+    </form></div>`).join('') || '<p class="muted">尚無選項群組</p>';
+}
+$('grpForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { error } = await db.from('option_groups').insert({ name: $('grpName').value.trim(), sort: groups.length + 1 });
+  if (error) return toast('新增失敗'); $('grpName').value = ''; loadMenu();
+});
+$('grpList').addEventListener('change', async e => {
+  const f = e.target.dataset.f; if (!f) return;
+  const id = e.target.closest('[data-grp]').dataset.grp;
+  const v = f === 'name' ? e.target.value.trim() : Math.max(0, Math.round(+e.target.value));
+  const { error } = await db.from('option_groups').update({ [f]: v }).eq('id', id);
+  toast(error ? '儲存失敗：' + error.message : '已儲存'); loadMenu();
+});
+$('grpList').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, n = f.n.value.trim(); if (!n) return;
+  const { error } = await db.from('options').insert({ group_id: +f.dataset.g, name: n, price: Math.max(0, Math.round(+f.p.value)),
+    sort: opts.filter(o => o.group_id == f.dataset.g).length + 1 });
+  if (error) return toast('新增失敗'); loadMenu();
+});
+$('grpList').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.otg) { const o = opts.find(x => x.id == b.dataset.otg); await db.from('options').update({ available: !o.available }).eq('id', o.id); }
+  else if (b.dataset.odel) { if (!confirm('刪除這個選項？')) return; await db.from('options').delete().eq('id', b.dataset.odel); }
+  else if (b.dataset.gdel) { if (!confirm('刪除整個群組和裡面所有選項？')) return; await db.from('option_groups').delete().eq('id', b.dataset.gdel); }
+  else return;
+  loadMenu();
 });
 $('itemList').addEventListener('click', async e => {
   const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
@@ -587,9 +723,9 @@ function drawQR(){
     const qr = qrcode(0, 'M'); qr.addData(tableUrl(t)); qr.make();
     return `<div class="qr-card card" style="${t.active ? '' : 'opacity:.5'}">
       <h3 class="brand" style="font-size:16px">${esc(cfg.SHOP_NAME)}</h3>
-      <div style="font-size:26px;font-weight:700">桌號 ${esc(t.name)}</div>
+      <div style="font-size:26px;font-weight:700">${t.kind === 'takeout' ? '外帶點餐' : '桌號 ' + esc(t.name)}</div>
       ${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}
-      <div>掃描點餐・同桌可一起加點</div>
+      <div>${t.kind === 'takeout' ? '掃描點餐・做好會叫號' : '掃描點餐・同桌可一起加點'}</div>
       <div class="url muted no-print">${esc(tableUrl(t))}</div>
       <div class="no-print" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px">
         <a class="btn btn-ghost" href="${esc(tableUrl(t))}" target="_blank" rel="noopener">開啟</a>
@@ -602,7 +738,7 @@ function drawQR(){
 $('baseUrl').addEventListener('change', () => { store.set('baseUrl', $('baseUrl').value.trim()); drawQR(); });
 $('tableForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const { error } = await db.from('dining_tables').insert({ name: $('tableName').value.trim() });
+  const { error } = await db.from('dining_tables').insert({ name: $('tableName').value.trim(), kind: $('tableKind').value });
   if (error) return toast('新增失敗'); $('tableName').value = ''; loadTables();
 });
 $('qrGrid').addEventListener('click', async e => {

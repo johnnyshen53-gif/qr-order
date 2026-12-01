@@ -47,6 +47,21 @@
   .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
   .qty-row{display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0}
   .qty-row b{font-size:22px;min-width:32px;text-align:center}
+  /* 選項（配料、甜度…） */
+  #addDlg{max-height:90vh;overflow:auto}
+  .og{margin:14px 0}
+  .og-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+  .og-head b{font-size:16px}
+  .og-head small{color:var(--muted-fg);font-size:13px;text-align:right}
+  .og-head small.err{color:var(--primary);font-weight:600}
+  .opts{display:flex;flex-wrap:wrap;gap:8px}
+  .opt{min-height:44px;padding:0 14px;border-radius:99px;border:1.5px solid var(--border);background:#fff;font-weight:500}
+  .opt[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:#fff}
+  .opt[disabled]{opacity:.4;text-decoration:line-through;cursor:not-allowed}
+  .opt .plus{font-size:12px;opacity:.85;margin-left:2px}
+  .opts-text{font-size:14px;color:var(--muted-fg)}
+  .pickup{font-size:64px;font-weight:700;color:var(--primary);text-align:center;line-height:1.1;font-variant-numeric:tabular-nums}
+  .no{font-weight:700;color:var(--primary)}
 </style>
 </head>
 <body>
@@ -105,14 +120,25 @@
       <b id="qVal" aria-live="polite">1</b>
       <button type="button" class="icon-btn btn-ghost" id="qPlus" aria-label="增加數量"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
+    <div id="optBox"></div>
     <div class="field">
       <label for="addNote">備註（選填）</label>
-      <input class="input" id="addNote" maxlength="100" placeholder="例：不要香菜、去冰">
+      <input class="input" id="addNote" maxlength="100" placeholder="例：冰少一點、分開裝">
     </div>
     <div style="display:flex;gap:10px">
       <button type="button" class="btn btn-ghost" style="flex:1" id="addCancel">取消</button>
       <button type="submit" class="btn btn-primary" style="flex:2" id="addOk">加入購物車</button>
     </div>
+  </form>
+</dialog>
+
+<!-- 送單成功：取餐號碼 -->
+<dialog id="doneDlg">
+  <form method="dialog" style="text-align:center">
+    <p class="muted" style="margin:0">訂單已送出，你的取餐號碼</p>
+    <div class="pickup" id="doneNo"></div>
+    <p id="doneHint" style="margin:6px 0 16px"></p>
+    <button class="btn btn-primary" style="width:100%">知道了</button>
   </form>
 </dialog>
 
@@ -149,9 +175,11 @@ const token = new URLSearchParams(location.search).get('t');
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => '$' + Number(n || 0).toLocaleString('zh-TW');
-const STATUS = {new:'已送出，等待店家', preparing:'製作中', served:'已上菜', cancelled:'已取消'};
+const STATUS = {new:'已送出，等待店家', preparing:'製作中', ready:'做好了，請到櫃台取餐', served:'已完成', cancelled:'已取消'};
 
-let menu = [], cats = [], cart = [], channel, nick = '';
+let menu = [], cats = [], cart = [], channel, nick = '', table = null;
+let groups = [], opts = [], links = [];   // 選項群組、選項、品項↔群組對應
+const isTakeout = () => table?.kind === 'takeout';
 
 // localStorage 在部分瀏覽器（無痕模式）會出錯，所以包 try/catch
 const store = {
@@ -169,10 +197,15 @@ async function init(){
   if (!token) { $('tableName').textContent = '請掃描桌上的 QR code'; return; }
 
   // 確認桌號
-  const { data: table, error } = await db.rpc('get_table_info', { p_token: token });
-  if (error || !table) { $('tableName').textContent = '桌號無效，請洽店員'; return; }
-  $('tableName').textContent = '桌號 ' + table.name;
-  document.title = `${table.name} 桌｜${cfg.SHOP_NAME}`;
+  const { data, error } = await db.rpc('get_table_info', { p_token: token });
+  if (error || !data) { $('tableName').textContent = '桌號無效，請洽店員'; return; }
+  table = data;
+  $('tableName').textContent = isTakeout() ? '外帶點餐' : '內用・桌號 ' + table.name;
+  document.title = `${isTakeout() ? '外帶' : table.name + ' 桌'}｜${cfg.SHOP_NAME}`;
+  if (isTakeout()) {
+    $('sheetTitle').textContent = '外帶購物車';
+    document.querySelector('.live').lastChild.textContent = '同行的朋友掃同一個 QR 也能一起加';
+  }
 
   // 暱稱（第一次進來時詢問）
   nick = store.get('nick');
@@ -186,11 +219,15 @@ async function init(){
 }
 
 async function loadMenu(){
-  const [c, m] = await Promise.all([
+  const [c, m, g, o, l] = await Promise.all([
     db.from('categories').select('*').order('sort'),
-    db.from('menu_items').select('*').order('sort')
+    db.from('menu_items').select('*').order('sort'),
+    db.from('option_groups').select('*').order('sort'),
+    db.from('options').select('*').order('sort'),
+    db.from('item_option_groups').select('*').order('sort')
   ]);
   cats = c.data || []; menu = m.data || [];
+  groups = g.data || []; opts = o.data || []; links = l.data || [];
   renderMenu();
 }
 
@@ -229,24 +266,81 @@ $('chips').addEventListener('click', e => {
   window.scrollTo({ top: sec.offsetTop - $('chips').getBoundingClientRect().bottom + 4, behavior: 'smooth' });
 });
 
-// ---------- 加入購物車 ----------
-let pending = null, qty = 1;
+// ---------- 加入購物車（含選項） ----------
+/* 選項邏輯：
+   - 每個品項可掛多個「群組」（配料、甜度、份量…）
+   - 群組規則：最少選 min、最多選 max；前 free_count 項免費，之後每項 +extra_price
+   - 單選群組（max=1）預設選第一個，例如甜度預設「正常」
+   - 這裡算的價格只是「顯示用」，真正收多少錢由資料庫重新計算 */
+let pending = null, qty = 1, sel = {};
+const itemGroups = id => links.filter(l => l.item_id === id)
+  .map(l => groups.find(g => g.id === l.group_id)).filter(Boolean);
+const groupOpts = gid => opts.filter(o => o.group_id === gid);
+
+function unitPrice(){
+  let p = pending.price;
+  itemGroups(pending.id).forEach(g => {
+    const chosen = [...(sel[g.id] || [])];
+    p += chosen.reduce((s, id) => s + (opts.find(o => o.id === id)?.price || 0), 0);
+    p += Math.max(0, chosen.length - g.free_count) * g.extra_price;
+  });
+  return p;
+}
+function groupHint(g, n){
+  if (g.max_select === 1) return g.min_select ? '必選 1 項' : '可不選';
+  let t = g.free_count ? `任選 ${g.free_count} 樣` : `最多 ${g.max_select} 樣`;
+  if (g.free_count && g.extra_price) t += `，第 ${g.free_count + 1} 樣起每樣 +$${g.extra_price}`;
+  return `${t}（已選 ${n}）`;
+}
+function renderOpts(){
+  const gs = itemGroups(pending.id);
+  $('optBox').innerHTML = gs.map(g => {
+    const n = (sel[g.id] || new Set()).size, lack = n < g.min_select;
+    return `<div class="og" role="group" aria-labelledby="og${g.id}">
+      <div class="og-head"><b id="og${g.id}">${esc(g.name)}</b>
+        <small class="${lack ? 'err' : ''}">${lack ? `請至少選 ${g.min_select} 項・` : ''}${groupHint(g, n)}</small></div>
+      <div class="opts">${groupOpts(g.id).map(o => `
+        <button type="button" class="opt" data-g="${g.id}" data-o="${o.id}" aria-pressed="${sel[g.id]?.has(o.id) ? 'true' : 'false'}" ${o.available ? '' : 'disabled'}>
+          ${esc(o.name)}${o.price ? `<span class="plus">+$${o.price}</span>` : ''}${o.available ? '' : '（售完）'}</button>`).join('')}
+      </div></div>`;
+  }).join('');
+  const ok = gs.every(g => (sel[g.id]?.size || 0) >= g.min_select);
+  $('addOk').disabled = !ok;
+  $('addOk').textContent = `加入購物車 ${money(unitPrice() * qty)}`;
+  $('addPrice').textContent = `${money(unitPrice())} / 份`;
+}
+$('optBox').addEventListener('click', e => {
+  const b = e.target.closest('[data-o]'); if (!b || b.disabled) return;
+  const g = groups.find(x => x.id == b.dataset.g), id = +b.dataset.o;
+  const s = sel[g.id] ||= new Set();
+  if (g.max_select === 1) { const had = s.has(id); s.clear(); if (!had || g.min_select) s.add(id); }
+  else if (s.has(id)) s.delete(id);
+  else if (s.size >= g.max_select) return toast(`「${g.name}」最多選 ${g.max_select} 項`);
+  else s.add(id);
+  renderOpts();
+});
+
 $('menu').addEventListener('click', e => {
   const b = e.target.closest('[data-add]'); if (!b) return;
-  pending = menu.find(i => i.id == b.dataset.add); qty = 1;
+  pending = menu.find(i => i.id == b.dataset.add); qty = 1; sel = {};
+  itemGroups(pending.id).forEach(g => {           // 單選必選群組 → 預設第一個有供應的選項
+    const first = groupOpts(g.id).find(o => o.available);
+    if (g.max_select === 1 && g.min_select >= 1 && first) sel[g.id] = new Set([first.id]);
+  });
   $('addName').textContent = pending.name;
-  $('addPrice').textContent = money(pending.price);
   $('qVal').textContent = 1; $('addNote').value = '';
+  renderOpts();
   $('addDlg').showModal();
 });
-$('qMinus').onclick = () => { qty = Math.max(1, qty - 1); $('qVal').textContent = qty; };
-$('qPlus').onclick  = () => { qty = Math.min(99, qty + 1); $('qVal').textContent = qty; };
+$('qMinus').onclick = () => { qty = Math.max(1, qty - 1); $('qVal').textContent = qty; renderOpts(); };
+$('qPlus').onclick  = () => { qty = Math.min(99, qty + 1); $('qVal').textContent = qty; renderOpts(); };
 $('addCancel').onclick = () => $('addDlg').close();
 $('addForm').addEventListener('submit', async e => {
   e.preventDefault();
   $('addOk').disabled = true;
   const { error } = await db.rpc('cart_add', {
-    p_token: token, p_item_id: pending.id, p_qty: qty, p_note: $('addNote').value, p_nick: nick
+    p_token: token, p_item_id: pending.id, p_qty: qty, p_note: $('addNote').value, p_nick: nick,
+    p_option_ids: Object.values(sel).flatMap(s => [...s])
   });
   $('addOk').disabled = false;
   if (error) return toast(error.message);
@@ -268,7 +362,8 @@ async function refreshCart(){
   $('cartList').innerHTML = cart.length ? cart.map(c => `
     <div class="line card">
       <div class="txt">
-        <div><b>${esc(c.name)}</b> ${c.available ? '' : '<span class="tag">售完</span>'}</div>
+        <div><b>${esc(c.name)}</b> ${c.available ? '' : '<span class="tag">失效</span>'}</div>
+        ${c.options_text ? `<div class="opts-text">${esc(c.options_text)}</div>` : ''}
         ${c.note ? `<div class="muted" style="font-size:14px">備註：${esc(c.note)}</div>` : ''}
         <span class="tag">${esc(c.added_by || '匿名')}</span>
         <span class="price" style="margin-left:6px">${money(c.price * c.qty)}</span>
@@ -293,11 +388,14 @@ $('cartList').addEventListener('click', async e => {
 
 $('submitBtn').onclick = async () => {
   const total = $('sheetTotal').textContent;
-  if (!confirm(`確定送出整桌的訂單？合計 ${total}\n（同桌其他人的餐點也會一起送出）`)) return;
+  const who = isTakeout() ? '購物車裡所有人' : '同桌其他人';
+  if (!confirm(`確定送出訂單？合計 ${total}\n（${who}的餐點會一起送出，請至櫃台付款）`)) return;
   $('submitBtn').disabled = true;
-  const { error } = await db.rpc('submit_order', { p_token: token });
+  const { data, error } = await db.rpc('submit_order', { p_token: token });
   if (error) { toast(error.message); $('submitBtn').disabled = false; return; }
-  toast('訂單已送出，請稍候上菜');
+  $('doneNo').textContent = String(data.pickup_no).padStart(3, '0');
+  $('doneHint').textContent = isTakeout() ? '做好後會叫號，請留意櫃台螢幕或本頁狀態' : '做好後會送到你的桌上';
+  $('doneDlg').showModal();
   await refreshCart(); await loadOrders(); notify('orders');
 };
 
@@ -307,11 +405,11 @@ async function loadOrders(){
   $('orderList').innerHTML = list.length ? list.map(o => `
     <div class="card" style="padding:14px;margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <b>#${o.id}・${new Date(o.created_at).toLocaleTimeString('zh-TW', {hour:'2-digit', minute:'2-digit'})}</b>
-        <span class="status s-${o.status}">${STATUS[o.status]}</span>
+        <b>取餐號 <span class="no">${String(o.pickup_no ?? o.id).padStart(3, '0')}</span>・${new Date(o.created_at).toLocaleTimeString('zh-TW', {hour:'2-digit', minute:'2-digit'})}</b>
+        <span class="status s-${o.status === 'ready' ? 'served' : o.status}">${o.status === 'served' && o.order_type !== 'takeout' ? '已上桌' : STATUS[o.status]}</span>
       </div>
       <div class="muted" style="font-size:14px;margin-top:6px">
-        ${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}${i.note ? `（${esc(i.note)}）` : ''}`).join('、')}
+        ${(o.items || []).map(i => `<div>${esc(i.name)} × ${i.qty}${i.options_text ? `<br><small>${esc(i.options_text)}</small>` : ''}${i.note ? `（${esc(i.note)}）` : ''}</div>`).join('')}
       </div>
       <div class="price" style="text-align:right">${money(o.total)}</div>
     </div>`).join('') : '<p class="muted">還沒有送出過訂單</p>';
